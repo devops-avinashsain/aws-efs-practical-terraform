@@ -1,0 +1,6 @@
+region             = "ap-south-1"
+project_name       = "efs-practical"
+availability_zones = ["ap-south-1a", "ap-south-1b"]
+instance_type      = "t2.micro"
+# key_name         = "my-keypair"
+# ssh_cidr         = "203.0.113.10/32"

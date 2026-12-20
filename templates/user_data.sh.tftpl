@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euxo pipefail
+
+dnf install -y httpd amazon-efs-utils
+mkdir -p /var/www/html
+
+# Persist the mount; tls = encrypted in transit, iam = authorize with the instance role
+echo "${efs_id}:/ /var/www/html efs _netdev,tls,iam 0 0" >> /etc/fstab
+
+# Mount target DNS can take a minute or two to resolve after creation
+for i in $(seq 1 30); do
+  if mount -a -t efs; then break; fi
+  echo "EFS mount attempt $i failed, retrying..."
+  sleep 10
+done
+mountpoint -q /var/www/html
+
+# Whichever server boots first seeds the shared site; the other reuses it
+if [ ! -f /var/www/html/index.html ]; then
+  cat > /var/www/html/index.html <<'HTML'
+<!doctype html>
+<html>
+<head><title>EFS Shared Website</title></head>
+<body style="font-family:sans-serif;text-align:center;margin-top:10%">
+  <h1>Website Hosted In Shared Storage (Amazon EFS)</h1>
+  <p>This page lives on EFS and is served by every web server.</p>
+  <p><a href="/servers.txt">Servers that mounted this file system</a></p>
+</body>
+</html>
+HTML
+fi
+
+TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+AZ=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+echo "$(hostname) ($AZ) mounted at $(date -u +%FT%TZ)" >> /var/www/html/servers.txt
+
+systemctl enable --now httpd
